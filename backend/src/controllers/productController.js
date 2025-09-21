@@ -47,7 +47,7 @@ const sendToGemini = async (imageBuffer) => {
 
 export const uploadProduct = async (req, res) => {
   try {
-    const { name, description, price, category, story, seller_id } = req.body;
+    const { name, description, price, category, seller_id } = req.body;
     const files = req.files; // multer memory storage gives us buffer
 
     if (!seller_id) return res.status(400).json({ message: "Seller ID is required" });
@@ -55,8 +55,8 @@ export const uploadProduct = async (req, res) => {
 
     // Insert product into 'products' table
     const [productResult] = await db.query(
-      "INSERT INTO products (seller_id, name, description, price, stock) VALUES (?, ?, ?, ?, ?)",
-      [seller_id, name, description || null, price, 0]
+      "INSERT INTO products (seller_id, name, description, price, cat) VALUES (?, ?, ?, ?, ?)",
+      [seller_id, name, description || null, price, category]
     );
 
     const productId = productResult.insertId;
@@ -72,7 +72,7 @@ export const uploadProduct = async (req, res) => {
       // Save enhanced image to uploads folder
       const ext = path.extname(file.originalname) || ".jpg";
       const fileName = `${Date.now()}_${file.originalname}`;
-      const savePath = path.join("/genai/backend/uploads", fileName);
+      const savePath = path.join("/genai_v2_1/GenAi_v2/backend/uploads", fileName);
 
       fs.writeFileSync(savePath, buffer);
 

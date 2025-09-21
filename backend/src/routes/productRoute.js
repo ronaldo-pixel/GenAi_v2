@@ -14,6 +14,6 @@ router.post("/upload", uploadImageMiddleware, (req, res) => {
 });
 
 // Upload multiple images
-router.post("/uploadprod", upload.array("images", 10), uploadProduct); // max 10 images
+router.post("/uploadprod", upload.array("photos", 10), uploadProduct); // max 10 images
 
 export default router;

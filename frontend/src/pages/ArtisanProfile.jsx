@@ -3,8 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { useMyContext } from "../services/translationContext";
 import Navigation from '../components/common/Navigation';
 
-
 const ArtisanProfile = () => {
+  
   const navigate = useNavigate();
   const { text } = useMyContext();
 
@@ -12,50 +12,55 @@ const ArtisanProfile = () => {
   const [activeTab, setActiveTab] = useState('create');
 
   const [productForm, setProductForm] = useState({
-    name: '', description: '', photo: null, photoPreview: null, price: '', category: ''
+    name: '',
+    description: '',
+    photos: [],        // will store File objects
+    photoPreviews: [], // will store preview URLs
+    price: '',
+    category: ''
   });
+
   const [productErrors, setProductErrors] = useState({});
   const [isSubmittingProduct, setIsSubmittingProduct] = useState(false);
 
   // Load artisan data
- useEffect(() => {
-  const savedLoginState = localStorage.getItem('isLoggedIn');
-  if (savedLoginState !== 'true') {
-    navigate('/');
-    return;
-  }
+  useEffect(() => {
+    const savedLoginState = localStorage.getItem('isLoggedIn');
+    if (savedLoginState !== 'true') {
+      navigate('/');
+      return;
+    }
 
-  const savedArtisanData = localStorage.getItem('artisanData');
-  if (savedArtisanData) {
-    setArtisanData(JSON.parse(savedArtisanData));
-  } else {
-    // Fetch artisan data from server
-    const defaultArtisan = {
-      id: '1',
-      name: 'Artisan Name',
-      products: []
-    };
-    setArtisanData(defaultArtisan);
-    localStorage.setItem('artisanData', JSON.stringify(defaultArtisan));
-  }
-}, []);
+    const savedArtisanData = localStorage.getItem('artisanData');
+    if (savedArtisanData) {
+      setArtisanData(JSON.parse(savedArtisanData));
+    } else {
+      const defaultArtisan = {
+        id: '1',
+        name: 'Artisan Name',
+        products: []
+      };
+      setArtisanData(defaultArtisan);
+      localStorage.setItem('artisanData', JSON.stringify(defaultArtisan));
+    }
+  }, []);
 
-const fetchArtisanData = async () => {
-  try {
-    const user = JSON.parse(localStorage.getItem('currentUser'));
-    if (!user?.id) return;
+  const fetchArtisanData = async () => {
+    try {
+      const user = JSON.parse(localStorage.getItem('currentUser'));
+      if (!user?.id) return;
 
-    const res = await fetch(`http://localhost:5000/api/artisan/${user.id}`);
-    if (!res.ok) throw new Error('Failed to fetch artisan data');
+      const res = await fetch(`http://localhost:5000/api/artisan/${user.id}`);
+      if (!res.ok) throw new Error('Failed to fetch artisan data');
 
-    const data = await res.json();
-    setArtisanData(data);
-    localStorage.setItem('artisanData', JSON.stringify(data));
-  } catch (error) {
-    console.error(error);
-    navigate('/'); // Redirect if something fails
-  }
-};
+      const data = await res.json();
+      setArtisanData(data);
+      localStorage.setItem('artisanData', JSON.stringify(data));
+    } catch (error) {
+      console.error(error);
+      navigate('/');
+    }
+  };
 
   const handleProductInputChange = (e) => {
     const { name, value } = e.target;
@@ -64,36 +69,51 @@ const fetchArtisanData = async () => {
   };
 
   const handlePhotoChange = (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
+    const files = Array.from(e.target.files);
+    if (files.length === 0) return;
 
-    if (file.size > 5 * 1024 * 1024) {
-      setProductErrors(prev => ({
-        ...prev,
-        photo: text.photoTooLarge
-      }));
-      return;
+    for (const file of files) {
+      if (file.size > 5 * 1024 * 1024) {
+        setProductErrors(prev => ({ ...prev, photo: text.photoTooLarge }));
+        return;
+      }
     }
 
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      setProductForm(prev => ({ ...prev, photo: file, photoPreview: e.target.result }));
-    };
-    reader.readAsDataURL(file);
+    const previews = files.map(file => URL.createObjectURL(file));
+
+    setProductForm(prev => ({
+      ...prev,
+      photos: [...prev.photos, ...files],
+      photoPreviews: [...prev.photoPreviews, ...previews]
+    }));
 
     if (productErrors.photo) setProductErrors(prev => ({ ...prev, photo: '' }));
+  };
+
+  const handleRemovePhoto = (index) => {
+    setProductForm(prev => {
+      const updatedPhotos = [...prev.photos];
+      const updatedPreviews = [...prev.photoPreviews];
+      updatedPhotos.splice(index, 1);
+      updatedPreviews.splice(index, 1);
+      return { ...prev, photos: updatedPhotos, photoPreviews: updatedPreviews };
+    });
   };
 
   const validateProductForm = () => {
     const errors = {};
     if (!productForm.name.trim()) errors.name = text.productNameRequired;
-    if (!productForm.description.trim()) errors.description = text.descriptionRequired;
-    else if (productForm.description.length < 20) errors.description = text.descriptionTooShort;
-    if (!productForm.photo) errors.photo = text.photoRequired;
+    // Description is optional, only check min length if provided
+    if (productForm.description && productForm.description.length < 20) {
+      errors.description = text.descriptionTooShort;
+    }
+    if (productForm.photos.length === 0) errors.photo = text.photoRequired;
     if (!productForm.price || parseFloat(productForm.price) <= 0) errors.price = text.priceRequired;
-    if (!productForm.category) errors.category = text.categoryRequired;
+    if (!productForm.category) errors.category = text.categoryRequired; // now mandatory
     return errors;
   };
+
+
 
   const handleProductSubmit = async (e) => {
     e.preventDefault();
@@ -106,31 +126,44 @@ const fetchArtisanData = async () => {
     setIsSubmittingProduct(true);
 
     try {
-      await new Promise(resolve => setTimeout(resolve, 1500));
+      const formData = new FormData();
+      formData.append('name', productForm.name);
+      formData.append('description', productForm.description);
+      formData.append('price', parseFloat(productForm.price));
+      formData.append('category', productForm.category);
+      productForm.photos.forEach(file => formData.append('photos', file));
 
-      const newProduct = {
-        id: Date.now().toString(),
-        name: productForm.name,
-        description: productForm.description,
-        photo: productForm.photoPreview,
-        price: parseFloat(productForm.price),
-        category: productForm.category,
-        createdAt: new Date().toISOString(),
-        status: 'active'
-      };
+      const currentUser = JSON.parse(localStorage.getItem('currentUser'));
+      formData.append('seller_id', currentUser.id);
+      const response = await fetch('http://localhost:5000/api/products/uploadprod', {
+        method: 'POST',
+        body: formData
+      });
+
+      if (!response.ok) throw new Error('Failed to create product');
+
+      const savedProduct = await response.json();
 
       const updatedArtisanData = {
         ...artisanData,
-        products: [...(artisanData.products || []), newProduct]
+        products: [...(artisanData.products || []), savedProduct]
       };
 
       setArtisanData(updatedArtisanData);
       localStorage.setItem('artisanData', JSON.stringify(updatedArtisanData));
 
-      setProductForm({ name: '', description: '', photo: null, photoPreview: null, price: '', category: '' });
+      setProductForm({
+        name: '',
+        description: '',
+        photos: [],
+        photoPreviews: [],
+        price: '',
+        category: ''
+      });
       setActiveTab('products');
     } catch (error) {
-      setProductErrors({ submit: text.productCreationError });
+      console.error('Product creation error:', error);
+      setProductErrors({ submit: text.productCreationError || 'Failed to create product.' });
     } finally {
       setIsSubmittingProduct(false);
     }
@@ -165,13 +198,21 @@ const fetchArtisanData = async () => {
               <nav className="flex">
                 <button
                   onClick={() => setActiveTab('create')}
-                  className={`py-4 px-6 text-sm font-semibold transition-colors ${activeTab === 'create' ? 'border-b-2 border-blue-500 text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
+                  className={`py-4 px-6 text-sm font-semibold transition-colors ${
+                    activeTab === 'create'
+                      ? 'border-b-2 border-blue-500 text-blue-600'
+                      : 'text-gray-500 hover:text-gray-700'
+                  }`}
                 >
                   {text.createNewProduct}
                 </button>
                 <button
                   onClick={() => setActiveTab('products')}
-                  className={`py-4 px-6 text-sm font-semibold transition-colors ${activeTab === 'products' ? 'border-b-2 border-blue-500 text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
+                  className={`py-4 px-6 text-sm font-semibold transition-colors ${
+                    activeTab === 'products'
+                      ? 'border-b-2 border-blue-500 text-blue-600'
+                      : 'text-gray-500 hover:text-gray-700'
+                  }`}
                 >
                   {text.myProducts} ({artisanData.products?.length || 0})
                 </button>
@@ -192,7 +233,9 @@ const fetchArtisanData = async () => {
                       value={productForm.name}
                       onChange={handleProductInputChange}
                       placeholder={text.enterProductName}
-                      className={`w-full px-4 py-3 border rounded-xl focus:ring-2 focus:ring-blue-500 transition-all ${productErrors.name ? 'border-red-500' : 'border-gray-300'}`}
+                      className={`w-full px-4 py-3 border rounded-xl focus:ring-2 focus:ring-blue-500 transition-all ${
+                        productErrors.name ? 'border-red-500' : 'border-gray-300'
+                      }`}
                     />
                     {productErrors.name && <p className="mt-2 text-sm text-red-600">{productErrors.name}</p>}
                   </div>
@@ -200,17 +243,20 @@ const fetchArtisanData = async () => {
                   {/* Category */}
                   <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-2">
-                      {text.category} <span className="text-red-500">*</span>
+                      {text.category}  <span className="text-red-500">*</span>
                     </label>
                     <select
                       name="category"
                       value={productForm.category}
                       onChange={handleProductInputChange}
-                      className={`w-full px-4 py-3 border rounded-xl focus:ring-2 focus:ring-blue-500 transition-all ${productErrors.category ? 'border-red-500' : 'border-gray-300'}`}
+                      className={`w-full px-4 py-3 border rounded-xl focus:ring-2 focus:ring-blue-500 transition-all ${
+                        productErrors.category ? 'border-red-500' : 'border-gray-300'
+                      }`}
                     >
-                      
                       {text.selectCategory.map((key) => (
-                        <option key={key} value={key}>{key}</option>
+                        <option key={key} value={key}>
+                          {key}
+                        </option>
                       ))}
                     </select>
                     {productErrors.category && <p className="mt-2 text-sm text-red-600">{productErrors.category}</p>}
@@ -231,7 +277,9 @@ const fetchArtisanData = async () => {
                         min="1"
                         step="0.01"
                         placeholder="0.00"
-                        className={`w-full pl-8 pr-4 py-3 border rounded-xl focus:ring-2 focus:ring-blue-500 transition-all ${productErrors.price ? 'border-red-500' : 'border-gray-300'}`}
+                        className={`w-full pl-8 pr-4 py-3 border rounded-xl focus:ring-2 focus:ring-blue-500 transition-all ${
+                          productErrors.price ? 'border-red-500' : 'border-gray-300'
+                        }`}
                       />
                     </div>
                     {productErrors.price && <p className="mt-2 text-sm text-red-600">{productErrors.price}</p>}
@@ -240,7 +288,7 @@ const fetchArtisanData = async () => {
                   {/* Description */}
                   <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-2">
-                      {text.description} <span className="text-red-500">*</span>
+                      {text.description} 
                     </label>
                     <textarea
                       name="description"
@@ -248,19 +296,50 @@ const fetchArtisanData = async () => {
                       onChange={handleProductInputChange}
                       rows={4}
                       placeholder={text.enterDescription}
-                      className={`w-full px-4 py-3 border rounded-xl focus:ring-2 focus:ring-blue-500 transition-all ${productErrors.description ? 'border-red-500' : 'border-gray-300'}`}
+                      className={`w-full px-4 py-3 border rounded-xl focus:ring-2 focus:ring-blue-500 transition-all ${
+                        productErrors.description ? 'border-red-500' : 'border-gray-300'
+                      }`}
                     />
                     {productErrors.description && <p className="mt-2 text-sm text-red-600">{productErrors.description}</p>}
                   </div>
 
-                  {/* Photo */}
+                  {/* Photos */}
                   <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-2">
-                      {text.productPhoto} <span className="text-red-500">*</span>
+                      {text.photoRequired} <span className="text-red-500">*</span>
                     </label>
-                    <input type="file" accept="image/*" onChange={handlePhotoChange} />
-                    {productErrors.photo && <p className="mt-2 text-sm text-red-600">{productErrors.photo}</p>}
-                    {productForm.photoPreview && <img src={productForm.photoPreview} alt="preview" className="mt-2 w-48 h-48 object-cover rounded-xl" />}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={handlePhotoChange}
+                      className="block w-full text-sm text-gray-600 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+                    />
+                    {productErrors.photo && (
+                      <p className="mt-2 text-sm text-red-600">{productErrors.photo}</p>
+                    )}
+
+                    {productForm.photoPreviews.length > 0 && (
+                      <div className="flex flex-wrap gap-4 mt-4">
+                        {productForm.photoPreviews.map((preview, idx) => (
+                          <div key={idx} className="relative group">
+                            <img
+                              src={preview}
+                              alt={`preview-${idx}`}
+                              className="w-32 h-32 object-cover rounded-xl border border-gray-200 shadow-sm"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleRemovePhoto(idx)}
+                              className="absolute -top-2 -right-2 bg-red-600 text-white rounded-full w-6 h-6 flex items-center justify-center opacity-80 hover:opacity-100 shadow-md"
+                              title="Remove"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <button
@@ -277,7 +356,7 @@ const fetchArtisanData = async () => {
                 <div>
                   {artisanData.products?.length > 0 ? (
                     <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                      {artisanData.products.map(product => (
+                      {artisanData.products.map((product) => (
                         <div key={product.id} className="bg-gray-50 rounded-xl p-4 border border-gray-200">
                           <img src={product.photo} alt={product.name} className="w-full h-48 object-cover rounded-xl mb-2" />
                           <h4 className="font-semibold text-gray-900">{product.name}</h4>

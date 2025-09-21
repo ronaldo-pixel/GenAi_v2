@@ -45,7 +45,7 @@ export const registerUser = async (req, res) => {
 
     // Generate token
     const token = jwt.sign(
-      { id: userId, role: seller === 'seller' ? 'seller' : 'customer', email },
+      { id: userId, role: seller, email },
       process.env.JWT_SECRET,
       { expiresIn: '7d' }
     );
@@ -56,7 +56,7 @@ export const registerUser = async (req, res) => {
       user: {
         id: userId,
         name,
-        role: seller === 'seller' ? 'seller' : 'customer'
+        role: seller 
       }
     });
   } catch (err) {

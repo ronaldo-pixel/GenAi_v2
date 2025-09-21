@@ -29,9 +29,9 @@ CREATE TABLE products (
     id INT AUTO_INCREMENT PRIMARY KEY,
     seller_id INT NOT NULL,
     name VARCHAR(150) NOT NULL,
+    cat VARCHAR(50) NOT NULL,
     description TEXT,
     price DECIMAL(10,2) NOT NULL,
-    stock INT DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (seller_id) REFERENCES sellers(id) ON DELETE CASCADE
 );
